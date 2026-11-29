@@ -48,7 +48,7 @@ Ten ready patterns cover most jobs. Each one is a step-by-step recipe in [`refer
 **Claude Code:** clone it into your skills folder:
 
 ```bash
-git clone https://github.com/<owner>/oxen-workflows ~/.claude/skills/oxen-workflows
+git clone https://github.com/bd-aohk/oxen-workflows ~/.claude/skills/oxen-workflows
 ```
 
 **Claude.ai / Claude desktop:** zip this folder (with `SKILL.md` at the top level) and upload it under Settings → Capabilities → Skills.
