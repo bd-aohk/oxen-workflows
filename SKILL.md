@@ -79,6 +79,8 @@ Ten patterns cover most jobs. Each is a step-by-step recipe in `references/patte
 
 ## Run it
 
+**Where things are.** Every `scripts/...` and `references/...` path in this file is relative to this skill's own folder, not the person's working directory: run the scripts with that folder's full path, and use `python3` where `python` is missing. When you adapt a workflow spec for a job, save the copy and its inputs in the person's project (for example `workflows/`), never inside the skill folder.
+
 **Tools.** `scripts/tools.json` holds 26 tool definitions in Claude tool-use format; `scripts/oxen_tools.py` dispatches them to `scripts/oxen_client.py` (standard library only). Paid tools say "Spends Oxen credits" in their description.
 
 ```bash

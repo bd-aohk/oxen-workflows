@@ -43,17 +43,25 @@ Ten ready patterns cover most jobs. Each one is a step-by-step recipe in [`refer
 - **Invented details are labeled.** When a prompt adds something your brief doesn't say, it's recorded as an extension in the manifest.
 - **Consent for likeness and voice.** The skill won't clone a real person's voice or likeness without their consent.
 
+## What you need
+
+- **An Oxen.ai account** with credits for generation, and an API key from your account settings. Browsing models, creating repos and versioning files are free. Generating, fine-tuning and evaluations spend credits.
+- **[Claude Code](https://claude.com/claude-code)**: the terminal app, or the Code tab in the Claude desktop app. The skill runs small Python scripts that call Oxen from your own computer, using a key that stays on that computer.
+- **Python 3** (preinstalled on macOS; nothing else to install).
+
+> **Claude.ai chat:** the skill can be uploaded there to help you *plan* workflows. Running them needs Claude to reach `hub.oxen.ai` with your key, and that isn't set up or tested for Claude.ai's sandbox. Use Claude Code to run them.
+
 ## Install
 
-**Claude Code:** clone it into your skills folder:
+**1. Put the skill in your skills folder.** Either clone it:
 
 ```bash
 git clone https://github.com/bd-aohk/oxen-workflows ~/.claude/skills/oxen-workflows
 ```
 
-**Claude.ai / Claude desktop:** zip this folder (with `SKILL.md` at the top level) and upload it under Settings → Capabilities → Skills.
+Or, without git: on GitHub click **Code → Download ZIP**, unzip it, rename the folder from `oxen-workflows-main` to `oxen-workflows`, and move it to `~/.claude/skills/`. `SKILL.md` must sit directly inside that folder: `~/.claude/skills/oxen-workflows/SKILL.md`.
 
-Then set your Oxen details in your own shell (never in a file in this repo):
+**2. Give it your Oxen details.** Add these lines to your shell profile (`~/.zshrc` on a Mac). Never put them in a file in this repo:
 
 ```bash
 export OXEN_API_KEY=...          # from your Oxen.ai account settings
@@ -61,16 +69,24 @@ export OXEN_AUTHOR_NAME="Your Name"
 export OXEN_AUTHOR_EMAIL="you@example.com"
 ```
 
-Ask Claude something like *"Set up an Oxen repo for my comic and make four reference images of the lead from this character sheet"* and the skill takes it from there.
+Then open a new terminal, or quit and reopen the Claude desktop app, so it picks them up.
+
+**3. Start a chat.** Open Claude Code in your project folder and describe what you want to make, for example:
+
+- *"Set up an Oxen repo for my comic and make four reference images of the lead from this character sheet."*
+- *"I need a 5-second vertical shot of her walking into the lighthouse, consistent with the approved references."*
+- *"Design a workflow that turns my weekly newsletter into three voiced audio clips, with a check against my style guide before anything is generated."*
+
+Claude picks the closest pattern, adapts a workflow spec to your job, shows you each request and its price before sending it, and waits for your yes at every paid step and before anything merges.
 
 ## Use the scripts directly
 
 Standard-library Python 3 only. Nothing to install.
 
 ```bash
-python scripts/oxen_tools.py list                      # every tool, and which ones spend
-python scripts/oxen_tools.py call oxen_get_model '{"model_id":"nano-banana-2"}' --live
-python scripts/run_workflow.py scripts/workflows/reference-images.json --inputs my-inputs.json
+python3 scripts/oxen_tools.py list                      # every tool, and which ones spend
+python3 scripts/oxen_tools.py call oxen_get_model '{"model_id":"nano-banana-2"}' --live
+python3 scripts/run_workflow.py scripts/workflows/reference-images.json --inputs my-inputs.json
 ```
 
 - [`scripts/oxen_client.py`](scripts/oxen_client.py): a small, dependency-free client for the Oxen.ai API
@@ -81,7 +97,7 @@ python scripts/run_workflow.py scripts/workflows/reference-images.json --inputs 
 Regenerate `tools.json` after editing tool definitions:
 
 ```bash
-python scripts/oxen_tools.py export > scripts/tools.json
+python3 scripts/oxen_tools.py export > scripts/tools.json
 ```
 
 ## Tests
@@ -89,7 +105,7 @@ python scripts/oxen_tools.py export > scripts/tools.json
 Offline, with a fake transport: no network, no key, no credits.
 
 ```bash
-python -I -m unittest discover -s scripts/tests -v
+python3 -I -m unittest discover -s scripts/tests -v
 ```
 
 ## Known gaps
