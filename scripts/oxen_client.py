@@ -10,7 +10,8 @@ Covers what the oxen-workflows skill needs:
 
 Safety rules built in:
   * The API key is read from the OXEN_API_KEY environment variable at call time.
-    It is never written to disk, logged or put in a URL.
+    It is never written to disk, logged or put in a URL. Catalog reads (models,
+    search, pricing, request schemas) are public and work without a key.
   * Anything that spends Oxen credits (inference, fine-tune runs, deploys,
     evaluations) is refused unless spending is switched on with
     allow_spend=True or OXEN_ALLOW_SPEND=1. A refused call raises SpendBlocked
@@ -167,6 +168,7 @@ class OxenClient:
         content_type: Optional[str] = None,
         spends: bool = False,
         raw: bool = False,
+        public: bool = False,
     ) -> Any:
         query = {k: v for k, v in (params or {}).items() if v is not None}
         url = self.host.rstrip("/") + path + ("?" + urlparse.urlencode(query, doseq=True) if query else "")
@@ -185,7 +187,12 @@ class OxenClient:
         if self.dry_run:
             return {"dry_run": True, "request": preview}
 
-        headers = {"Authorization": f"Bearer {self._api_key()}", "Accept": "application/json"}
+        headers = {"Accept": "application/json"}
+        key = os.environ.get("OXEN_API_KEY")
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
+        elif not public:
+            self._api_key()  # raises with the setup message
         data: Optional[bytes] = None
         if files is not None or fields is not None:
             data, ctype = _encode_multipart(fields or {}, files or [])
@@ -232,13 +239,13 @@ class OxenClient:
     # ------------------------------------------------------------- inference
     def list_models(self, **params: Any) -> Any:
         """GET /api/ai/models. Filters are passed through as query params."""
-        return self.request("GET", "/api/ai/models", params=params)
+        return self.request("GET", "/api/ai/models", params=params, public=True)
 
     def search_models(self, query: str, **params: Any) -> Any:
-        return self.request("GET", "/api/ai/models/search", params={"search": query, **params})
+        return self.request("GET", "/api/ai/models/search", params={"search": query, **params}, public=True)
 
     def featured_models(self) -> Any:
-        return self.request("GET", "/api/ai/models/featured")
+        return self.request("GET", "/api/ai/models/featured", public=True)
 
     def model_request_schema(self, model_id: str) -> Dict[str, Any]:
         """The model's own JSON Schema for its parameters (from GET /api/ai/models/{id}).
@@ -248,7 +255,7 @@ class OxenClient:
         return model.get("request_schema") or {}
 
     def get_model(self, model_id: str) -> Any:
-        return self.request("GET", f"/api/ai/models/{_quote_path(model_id)}")
+        return self.request("GET", f"/api/ai/models/{_quote_path(model_id)}", public=True)
 
     def chat(self, model: str, messages: List[Dict[str, Any]], **options: Any) -> Any:
         """POST /api/ai/chat/completions (OpenAI format). For vision, put

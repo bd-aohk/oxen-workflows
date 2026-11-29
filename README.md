@@ -1,26 +1,26 @@
 # oxen-workflows
 
-A Claude skill for building custom generative workflows on [Oxen.ai](https://oxen.ai): reference images, video shots, voices, music, copy, structured data, fine-tuned styles and personas, with every output versioned and nothing published without a person's yes.
+A Claude skill that helps creatives work out what they want to make with generative AI, and turn it into a tool they can actually use, with [Oxen.ai](https://oxen.ai) as the backbone.
 
-It's written for creatives (art directors, writers, producers, game and story teams) who want repeatable pipelines rather than one-off prompts, and who want to see exactly what was generated, from what, and who approved it.
+You bring the problem ("keeping my characters on-model takes hours", "we need on-brand product videos every week", "40 NPCs need voiced lines"). Claude interviews you, finds the Oxen models that fit, prices them, writes a PRD for the tool, and then helps build it. Oxen supplies about 230 image, video, audio and chat models behind one API, plus versioned storage, fine-tuning and evaluations.
 
 > Unofficial. This is a community skill that uses Oxen.ai's public API. It is not made or endorsed by Oxen.ai.
 
-## What it does
+## How it works
 
-Every workflow follows the same five-phase chain:
+| Stage | What happens | You end up with | Oxen key? |
+|---|---|---|---|
+| **1 Discover** | Claude asks about your work, who'll use the tool, how it should feel, volume, budget, approvals and rights | A one-paragraph "what we're making" you agree to | No |
+| **2 Map** | Each need is matched to a pattern and to real Oxen models, with real prices from Oxen's public catalog | Needs → models → monthly cost, against your budget | No |
+| **3 Spec** | Claude writes `PRD.md` in your project: user flow, screens, architecture, data, costs, build phases, acceptance criteria | A PRD you can build from or hand to a developer | No |
+| **4 Build** | Phase 1 is built against a fake Oxen connection, so the whole app runs with no key and no credits | A working app in dry-run mode | No |
+| **5 Test** | You add your key to the app's server and test: free calls first, then one small paid run | A tested tool | Yes |
 
-| Phase | What happens |
-|---|---|
-| **Ground** | Gather the facts the output must respect: a brief, a style guide, a character sheet, a dataset. |
-| **Generate** | Pick a model, validate the request, run it through Oxen's queue. |
-| **Verify** | Check the output against your source of truth: a checklist, a reviewer, or a judge model. |
-| **Version** | Outputs land in an Oxen repo, with a manifest row for every asset: prompt, model, params, seed, review status. |
-| **Dispose** | A person approves, rejects or merges. Nothing ships without a yes. |
+You can stop after any stage. A PRD on its own is a complete result.
 
-The AI proposes; the human disposes.
+### The ten patterns
 
-Ten ready patterns cover most jobs. Each one is a step-by-step recipe in [`references/patterns.md`](references/patterns.md):
+The bridge from "what I want" to "which Oxen pieces". Details in [`references/patterns.md`](references/patterns.md).
 
 | | Pattern | Good for |
 |---|---|---|
@@ -30,30 +30,30 @@ Ten ready patterns cover most jobs. Each one is a step-by-step recipe in [`refer
 | P4 | Audio | voiceover, podcasts, songs, effects |
 | P5 | Structured data | stats, rules, levels, card text |
 | P6 | Fine-tune a style or persona | one look across hundreds of assets; a character model |
-| P7 | Screen and gate a batch | the approval gate before anything merges |
+| P7 | Screen and gate a batch | the approval gate before anything is used |
 | P8 | Re-sync on source change | keep generated assets current when the brief changes |
 | P9 | Evidence record | audits and clearances (no generation, no credits) |
 | P10 | Caption and label | training sets for P6 |
 
-## Safety built in
+### Rules every tool it designs follows
 
-- **Your key stays yours.** The client reads `OXEN_API_KEY` from your environment. It is never printed, logged, put in a URL or written to a file.
-- **No surprise spending.** Every call that costs Oxen credits is refused unless you switch spending on. The workflow runner also needs each paid step approved by id.
-- **Dry run by default.** Everything shows you the exact request it would send before it sends anything.
-- **Invented details are labeled.** When a prompt adds something your brief doesn't say, it's recorded as an extension in the manifest.
-- **Consent for likeness and voice.** The skill won't clone a real person's voice or likeness without their consent.
+1. **The Oxen key lives on the server.** Never in the browser, a game build, a URL or the repo.
+2. **Spending is gated.** Paid jobs show their price, need a confirmation, and stop at a monthly cap.
+3. **Nothing publishes without a person's yes.** Outputs land on a run branch. Approval merges them into `main`, and only `main` feeds anything public.
+4. **Every asset has provenance.** One manifest row per output: prompt, model, settings, sources, cost, who approved it.
+5. **Consent and disclosure.** Real voices and likenesses need consent. Follow each platform's AI-disclosure rules.
 
 ## What you need
 
-- **An Oxen.ai account** with credits for generation, and an API key from your account settings. Browsing models, creating repos and versioning files are free. Generating, fine-tuning and evaluations spend credits.
-- **[Claude Code](https://claude.com/claude-code)**: the terminal app, or the Code tab in the Claude desktop app. The skill runs small Python scripts that call Oxen from your own computer, using a key that stays on that computer.
-- **Python 3** (preinstalled on macOS; nothing else to install).
+- **[Claude Code](https://claude.com/claude-code)**: the terminal app, or the Code tab in the Claude desktop app.
+- **Python 3**, which is preinstalled on macOS. There's nothing else to install.
+- **An Oxen.ai account**, but only when you reach stage 5. Planning, pricing and building all work without one.
 
-> **Claude.ai chat:** the skill can be uploaded there to help you *plan* workflows. Running them needs Claude to reach `hub.oxen.ai` with your key, and that isn't set up or tested for Claude.ai's sandbox. Use Claude Code to run them.
+> **Claude.ai chat:** you can upload the skill there for stages 1 to 3 (planning and the PRD). Live price lookups and building need Claude Code.
 
 ## Install
 
-**1. Put the skill in your skills folder.** Either clone it:
+Clone it into your skills folder:
 
 ```bash
 git clone https://github.com/bd-aohk/oxen-workflows ~/.claude/skills/oxen-workflows
@@ -61,38 +61,45 @@ git clone https://github.com/bd-aohk/oxen-workflows ~/.claude/skills/oxen-workfl
 
 Or, without git: on GitHub click **Code → Download ZIP**, unzip it, rename the folder from `oxen-workflows-main` to `oxen-workflows`, and move it to `~/.claude/skills/`. `SKILL.md` must sit directly inside that folder: `~/.claude/skills/oxen-workflows/SKILL.md`.
 
-**2. Give it your Oxen details.** Add these lines to your shell profile (`~/.zshrc` on a Mac). Never put them in a file in this repo:
+## Start a conversation
+
+Open Claude Code in a folder for your project and describe your problem in your own words:
+
+- *"I draw a weekly webcomic and keeping four characters on-model takes hours. What could I build with Oxen?"*
+- *"Our skincare brand needs on-brand product shots and short vertical videos every week. Could we build a simple internal tool for the team?"*
+- *"We're a small game studio. We need voiced barks for 40 NPCs and a companion players can chat with who never spoils the plot. Where do we start?"*
+
+Claude takes it from there. It asks questions before suggesting anything, and it saves the PRD in your folder.
+
+### When you reach stage 5
+
+Your key goes in the **app's server environment**, never into the chat. Locally that's usually a git-ignored `.env` file; in production it's your host's secret settings:
 
 ```bash
-export OXEN_API_KEY=...          # from your Oxen.ai account settings
-export OXEN_AUTHOR_NAME="Your Name"
-export OXEN_AUTHOR_EMAIL="you@example.com"
+OXEN_API_KEY=...            # from your Oxen.ai account settings
+OXEN_AUTHOR_NAME="Your Name"
+OXEN_AUTHOR_EMAIL="you@example.com"
 ```
 
-Then open a new terminal, or quit and reopen the Claude desktop app, so it picks them up.
+## What's in the repo
 
-**3. Start a chat.** Open Claude Code in your project folder and describe what you want to make, for example:
+- [`SKILL.md`](SKILL.md): the instructions Claude follows
+- [`references/discovery.md`](references/discovery.md): interview questions and common project shapes
+- [`references/prd-template.md`](references/prd-template.md): the PRD structure
+- [`references/architecture.md`](references/architecture.md): how an app on Oxen fits together, with backend code
+- [`references/patterns.md`](references/patterns.md) and [`references/oxen-api.md`](references/oxen-api.md): the ten patterns, and Oxen's API routes and gotchas
+- [`scripts/oxen_client.py`](scripts/oxen_client.py): a small, dependency-free Oxen client for your app's backend. Catalog reads need no key.
+- [`scripts/estimate_cost.py`](scripts/estimate_cost.py): cost per run and per month from live Oxen prices
+- [`scripts/oxen_tools.py`](scripts/oxen_tools.py) and [`scripts/tools.json`](scripts/tools.json): 26 Oxen tools in Claude tool-use format, plus a dispatcher
+- [`scripts/run_workflow.py`](scripts/run_workflow.py) and [`scripts/workflows/`](scripts/workflows): a runner for pipeline specs with approval gates, and six reference pipelines
 
-- *"Set up an Oxen repo for my comic and make four reference images of the lead from this character sheet."*
-- *"I need a 5-second vertical shot of her walking into the lighthouse, consistent with the approved references."*
-- *"Design a workflow that turns my weekly newsletter into three voiced audio clips, with a check against my style guide before anything is generated."*
-
-Claude picks the closest pattern, adapts a workflow spec to your job, shows you each request and its price before sending it, and waits for your yes at every paid step and before anything merges.
-
-## Use the scripts directly
-
-Standard-library Python 3 only. Nothing to install.
+Try them directly:
 
 ```bash
-python3 scripts/oxen_tools.py list                      # every tool, and which ones spend
-python3 scripts/oxen_tools.py call oxen_get_model '{"model_id":"nano-banana-2"}' --live
-python3 scripts/run_workflow.py scripts/workflows/reference-images.json --inputs my-inputs.json
+python3 scripts/oxen_tools.py call oxen_find_models '{"query":"reference-to-video"}' --live   # no key needed
+python3 scripts/estimate_cost.py my-usage.json --live                                       # no key needed
+python3 scripts/oxen_tools.py list                                                          # which tools spend credits
 ```
-
-- [`scripts/oxen_client.py`](scripts/oxen_client.py): a small, dependency-free client for the Oxen.ai API
-- [`scripts/oxen_tools.py`](scripts/oxen_tools.py) and [`scripts/tools.json`](scripts/tools.json): 26 tool definitions in Claude tool-use format, plus a dispatcher
-- [`scripts/run_workflow.py`](scripts/run_workflow.py): runs a JSON workflow spec. It stops at every check you do outside Oxen and at every approval gate.
-- [`scripts/workflows/`](scripts/workflows): six worked specs to copy and adapt
 
 Regenerate `tools.json` after editing tool definitions:
 
@@ -110,11 +117,11 @@ python3 -I -m unittest discover -s scripts/tests -v
 
 ## Known gaps
 
-The API notes were read from docs.oxen.ai in November 2026. A few routes the docs don't show are marked `UNVERIFIED` in the client. Check them against a live server before relying on them. Full list in [`references/oxen-api.md`](references/oxen-api.md#9-errors-limits-gotchas).
+The API notes were read from docs.oxen.ai in November 2026. A few routes the docs don't show are marked `UNVERIFIED` in the client. Check them against a live server before relying on them. The docs also don't say which branch queue outputs land on, so the architecture sends them to a staging repo first. Full list in [`references/oxen-api.md`](references/oxen-api.md#9-errors-limits-gotchas).
 
 ## Contributing
 
-Issues and pull requests are welcome, especially new workflow specs, corrections to the API notes, and patterns from your own production work. Please keep private briefs, client material and keys out of examples.
+Issues and pull requests are welcome, especially new project shapes for discovery, workflow specs, corrections to the API notes, and patterns from your own production work. Please keep private briefs, client material and keys out of examples.
 
 ## License
 

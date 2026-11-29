@@ -15,6 +15,7 @@ Read from docs.oxen.ai on 2026-11-03. Every route below has a matching method in
 
 ## 1. Auth and base URLs
 - Header on every call: `Authorization: Bearer $OXEN_API_KEY`. Keep the key in your own environment. Never paste it into chat, print it or write it to a file.
+- Public without a key (checked 2026-11-29): `GET /api/ai/models`, `/api/ai/models/search`, `/api/ai/models/{id}`, including `pricing` and `request_schema`. Everything else needs the key.
 - Hub: `https://hub.oxen.ai`. AI routes: `/api/ai/...`. Repo routes: `/api/repos/{namespace}/{repo}/...`. OpenAI SDK base URL: `https://hub.oxen.ai/api/ai`.
 - Self-hosted oxen-server (`http://<host>:3000`) has no auth of its own; it needs a gateway.
 - Identity for commits: the client reads `OXEN_AUTHOR_NAME` and `OXEN_AUTHOR_EMAIL`.
@@ -128,3 +129,5 @@ Samples during training: image and video `samples: [{prompt}]`; edit `[{ctrl_img
 - Send paging and filter options as query strings even where the spec says path.
 - Author field names differ by endpoint (see the client: it sends the right ones).
 - Billing goes to `target_namespace`; an org there needs admin or editor rights and bills only the org.
+- Queue outputs go to `target_repo/target_directory`, but the docs don't say which branch. Don't rely on them landing on a run branch: send them to a staging repo and import the keepers into the assets repo on a run branch (see `architecture.md`).
+- Pricing comes in several shapes (`method`: per_image with an optional quality/resolution grid, per_video_output_second with optional per-resolution and with-audio rates, per_character, per_audio_output_second, per_audio_input_second, token). `scripts/estimate_cost.py` handles these and reports any other shape instead of guessing.

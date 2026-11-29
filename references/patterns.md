@@ -2,6 +2,8 @@
 
 Ten patterns cover most generative jobs on Oxen. Each follows the same chain: Ground, Generate, Verify, Version, Dispose. Steps marked $ spend Oxen credits and wait for the person's yes.
 
+Use them two ways. In **stage 2 (Map)**, a pattern is the bridge from what the person wants to which Oxen pieces the tool needs: read its steps and turn each one into a screen, a backend job or a review gate in the PRD. In **stage 5 (Test)** and in backend code, the steps are the actual sequence of calls. In a built app, "the person's yes" is a confirm button or an approval screen, and outputs from the queue land in a staging repo first (see `architecture.md`).
+
 "Source of truth" below means whatever your project treats as authoritative: a brief, a style guide, a character sheet, a product spec, a dataset. Where a pattern says "check against the source of truth", use your own tool, a checklist, a human reviewer, or an Oxen evaluation with a judge model. A judge model pre-sorts; a person decides.
 
 ## Contents
@@ -24,7 +26,7 @@ For hero images, turnarounds, location plates, product shots, storyboard frames,
 2. Compose the prompt from those facts only. Every detail the source leaves open is a design choice: list it under `extensions` in the manifest and say so to the person.
 3. Check the prompt against the source of truth. A contradiction stops the run.
 4. Pick a model (`oxen_find_models`, `oxen_get_model`), then validate (`oxen_check_request`).
-5. $ `oxen_generate` with `target_repo` = the project's asset repo and `target_directory` = `runs/<date>-<slug>`. Up to 4 per call.
+5. $ `oxen_generate` with `target_repo` = the project's staging repo and `target_directory` = `runs/<date>-<slug>`. Up to 4 per call. Import the keepers into the assets repo on a run branch.
 6. Turnarounds and consistency: take the approved front view and $ edit it into side, back and three-quarter views with a multi-reference edit model (`input_image: [front]`, prompt "same subject, side view, same outfit"). Use the same style anchor text in every prompt of one set.
 7. Version: `oxen_append_manifest`. Outside check if relevant: a reverse image search for lookalikes, logged in the row.
 8. Dispose: a person picks; record `review: approved` rows. Only approved rows feed P2, P6 or a 3D build in your own tool.

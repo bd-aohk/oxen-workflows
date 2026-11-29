@@ -12,6 +12,7 @@ SCRIPTS = os.path.dirname(HERE)
 sys.path.insert(0, SCRIPTS)
 
 from oxen_client import OxenClient, OxenError, Response, SpendBlocked, generation_urls, validate_request  # noqa: E402
+import estimate_cost  # noqa: E402
 import oxen_tools  # noqa: E402
 import run_workflow  # noqa: E402
 
@@ -290,6 +291,107 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(run_workflow.render("{{inputs.n}}", ctx), 3)
         self.assertEqual(run_workflow.render({"x": "{{inputs.urls}}"}, ctx), {"x": ["a", "b"]})
         self.assertEqual(run_workflow.render("first {{steps.g.urls.0}}", ctx), "first u1")
+
+
+class PublicCatalogTests(unittest.TestCase):
+    def setUp(self):
+        os.environ.pop("OXEN_API_KEY", None)
+
+    def test_catalog_reads_work_without_key_and_send_no_auth(self):
+        routes = {("GET", "/api/ai/models/m"): (200, {"id": "m", "pricing": {"method": "per_image", "cost_per_image": 0.1}})}
+        c, t = client(routes)
+        self.assertEqual(c.get_model("m")["id"], "m")
+        c.search_models("seedance")
+        c.list_models()
+        for call in t.calls:
+            self.assertNotIn("Authorization", call["headers"])
+
+    def test_non_catalog_calls_still_need_key(self):
+        c, t = client()
+        with self.assertRaises(RuntimeError):
+            c.create_repo("acme", "r")
+        self.assertEqual(t.calls, [])
+
+    def test_key_still_sent_on_catalog_reads_when_set(self):
+        os.environ["OXEN_API_KEY"] = FAKE_KEY
+        c, t = client()
+        c.get_model("m")
+        self.assertEqual(t.calls[0]["headers"]["Authorization"], f"Bearer {FAKE_KEY}")
+        os.environ.pop("OXEN_API_KEY", None)
+
+
+class EstimateCostTests(unittest.TestCase):
+    def test_each_pricing_method(self):
+        u = estimate_cost.unit_cost
+        self.assertAlmostEqual(u({"method": "per_image", "cost_per_image": 0.08}, {"images": 4}), 0.32)
+        grid = {"method": "per_image", "cost_per_image": 0.13, "cost_per_image_grid": {"high": {"1K": 0.09, "2K": 0.13}}}
+        self.assertAlmostEqual(u(grid, {"images": 2, "quality": "high", "resolution": "1K"}), 0.18)
+        video = {"method": "per_video_output_second", "cost_per_second": 0.263,
+                 "cost_per_second_by_resolution": {"480p": 0.117, "1080p": 0.647}}
+        self.assertAlmostEqual(u(video, {"seconds": 5}), 1.315)
+        self.assertAlmostEqual(u(video, {"seconds": 5, "resolution": "480p"}), 0.585)
+        kling = {"method": "per_video_output_second", "cost_per_second": 0.07, "cost_per_second_with_audio": 0.14}
+        self.assertAlmostEqual(u(kling, {"seconds": 10, "with_audio": True}), 1.4)
+        self.assertAlmostEqual(u({"method": "per_character", "cost_per_character": 0.0001}, {"characters": 1000}), 0.1)
+        self.assertAlmostEqual(u({"method": "per_audio_output_second", "cost_per_second": 0.003}, {"seconds": 60}), 0.18)
+        self.assertAlmostEqual(u({"method": "per_audio_input_second", "cost_per_input_second": 0.0001}, {"input_seconds": 600}), 0.06)
+        tok = {"method": "token", "input_cost_per_token": 1e-05, "output_cost_per_token": 5e-05}
+        self.assertAlmostEqual(u(tok, {"input_tokens": 1000, "output_tokens": 200}), 0.02)
+
+    def test_bad_usage_is_reported_not_guessed(self):
+        video = {"method": "per_video_output_second", "cost_per_second_by_resolution": {"720p": 0.263}}
+        with self.assertRaises(estimate_cost.PricingError):
+            estimate_cost.unit_cost(video, {"seconds": 5, "resolution": "8k"})
+        with self.assertRaises(estimate_cost.PricingError):
+            estimate_cost.unit_cost({"method": "per_frame", "x": 1}, {})
+
+    def test_plan_totals_retries_and_budget(self):
+        plan = {"budget_per_month": 30, "retries": 2, "items": [
+            {"label": "a", "model": "m1", "pricing": {"method": "per_image", "cost_per_image": 0.1}, "per_run": {"images": 4}, "runs_per_month": 10},
+            {"label": "b", "model": "m2", "pricing": {"method": "per_character", "cost_per_character": 0.001}, "per_run": {"characters": 1000}, "runs_per_month": 2, "retries": 1},
+            {"label": "c", "model": "m3", "pricing": {"method": "mystery"}}]}
+        res = estimate_cost.estimate(plan)
+        self.assertEqual(res["total_per_month"], 10.0)   # 0.4*2*10 + 1.0*1*2
+        self.assertTrue(res["within_budget"])
+        self.assertEqual(res["unpriced"], ["c"])
+
+    def test_options_count_once_at_most_expensive(self):
+        img = lambda c: {"method": "per_image", "cost_per_image": c}
+        plan = {"items": [
+            {"model": "a", "option_of": "drafts", "pricing": img(0.1), "per_run": {"images": 1}, "runs_per_month": 10},
+            {"model": "b", "option_of": "drafts", "pricing": img(0.3), "per_run": {"images": 1}, "runs_per_month": 10},
+            {"model": "c", "pricing": img(0.05), "per_run": {"images": 1}, "runs_per_month": 20}]}
+        res = estimate_cost.estimate(plan)
+        self.assertEqual(res["total_per_month"], 4.0)   # 3.0 (max option) + 1.0
+        self.assertEqual(res["options_counted_at_most_expensive"], ["drafts"])
+
+    def test_fetches_pricing_from_catalog_without_key(self):
+        os.environ.pop("OXEN_API_KEY", None)
+        routes = {("GET", "/api/ai/models/m1"): (200, {"id": "m1", "pricing": {"method": "per_image", "cost_per_image": 0.05}})}
+        c, _ = client(routes)
+        res = estimate_cost.estimate({"items": [{"model": "m1", "per_run": {"images": 2}, "runs_per_month": 3}]}, c)
+        self.assertEqual(res["total_per_month"], 0.3)
+
+
+class SkillFilesTests(unittest.TestCase):
+    ROOT = os.path.dirname(SCRIPTS)
+
+    def test_skill_frontmatter(self):
+        with open(os.path.join(self.ROOT, "SKILL.md")) as fh:
+            text = fh.read()
+        self.assertTrue(text.startswith("---\n"))
+        front = text.split("---\n")[1]
+        name = next(l for l in front.splitlines() if l.startswith("name: "))[6:]
+        desc = next(l for l in front.splitlines() if l.startswith("description: "))[13:]
+        self.assertRegex(name, r"^[a-z0-9-]{1,64}$")
+        self.assertLessEqual(len(desc), 1024)
+
+    def test_referenced_files_exist(self):
+        with open(os.path.join(self.ROOT, "SKILL.md")) as fh:
+            text = fh.read()
+        import re
+        for rel in set(re.findall(r"`((?:references|scripts)/[\w./-]+\.(?:md|py|json))`", text)):
+            self.assertTrue(os.path.exists(os.path.join(self.ROOT, rel)), rel)
 
 
 if __name__ == "__main__":
