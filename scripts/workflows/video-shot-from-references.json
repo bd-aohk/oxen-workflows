@@ -1,0 +1,92 @@
+{
+  "name": "Video shot locked to approved references",
+  "pattern": "P2",
+  "mission": "Write video shot prompts that stay consistent with approved reference images and a shot brief.",
+  "inputs": {
+    "namespace": {"description": "Oxen user or org that stores and pays"},
+    "repo": {"description": "Oxen repo for this project's assets"},
+    "run_dir": {"description": "folder for this run, e.g. runs/2026-11-03-shot-12"},
+    "scene": {"description": "label for the shot, e.g. 'scene 12, kitchen at dawn'"},
+    "shot_brief": {"description": "what happens in the shot, who is in it, what must stay consistent"},
+    "model": {"default": "bytedance-seedance-2-5-reference-to-video"},
+    "shot_prompt": {"description": "uses @Image1.. for references, in array order"},
+    "reference_urls": {"description": "approved reference images (resolve or pin them first)"},
+    "params": {"default": {"duration": "5", "aspect_ratio": "9:16", "generate_audio": false}}
+  },
+  "steps": [
+    {
+      "id": "check_prompt",
+      "phase": "Verify",
+      "type": "external",
+      "action": "Compare the shot prompt to the shot brief and the approved references (continuity notes, a reviewer, your own checklist). Save {\"verdict\": \"agrees\" | \"contradicts\" | \"unclear\", \"notes\": \"...\"}.",
+      "args": {"shot_brief": "{{inputs.shot_brief}}", "shot_prompt": "{{inputs.shot_prompt}}"}
+    },
+    {
+      "id": "pin_refs",
+      "phase": "Generate",
+      "type": "note",
+      "text": "If any reference URL is older than an hour, re-sign it (resolve_references) before sending."
+    },
+    {
+      "id": "check_request",
+      "phase": "Generate",
+      "type": "oxen",
+      "tool": "oxen_check_request",
+      "args": {
+        "model_id": "{{inputs.model}}",
+        "body": {
+          "prompt": "{{inputs.shot_prompt}}",
+          "input_images": "{{inputs.reference_urls}}",
+          "duration": "5"
+        }
+      }
+    },
+    {
+      "id": "approve_generate",
+      "phase": "Dispose",
+      "type": "approval",
+      "message": "Generate this shot with {{inputs.model}}? Video bills per output second."
+    },
+    {
+      "id": "generate",
+      "phase": "Generate",
+      "type": "oxen",
+      "tool": "oxen_generate",
+      "args": {
+        "model": "{{inputs.model}}",
+        "prompt": "{{inputs.shot_prompt}}",
+        "params": {
+          "input_images": "{{inputs.reference_urls}}",
+          "duration": "5",
+          "aspect_ratio": "9:16"
+        },
+        "target_namespace": "{{inputs.namespace}}",
+        "target_repo": "{{inputs.repo}}",
+        "target_directory": "{{inputs.run_dir}}"
+      }
+    },
+    {
+      "id": "manifest",
+      "phase": "Version",
+      "type": "oxen",
+      "tool": "oxen_append_manifest",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "path": "{{inputs.run_dir}}/manifest.jsonl",
+        "message": "Log shot",
+        "rows": [
+          {
+            "scene": "{{inputs.scene}}",
+            "model": "{{inputs.model}}",
+            "prompt": "{{inputs.shot_prompt}}",
+            "references": "{{inputs.reference_urls}}",
+            "outputs": "{{steps.generate.urls}}",
+            "prompt_check": "{{external.check_prompt}}",
+            "review": "pending: who is in shot, drift in faces and props, period details"
+          }
+        ]
+      }
+    }
+  ]
+}

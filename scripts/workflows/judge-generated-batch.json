@@ -1,0 +1,92 @@
+{
+  "name": "Gate a batch of generated assets: screen every row, then compare to the last run",
+  "pattern": "P7",
+  "mission": "Gate every generated asset: check it before it publishes, and keep the evidence trail.",
+  "inputs": {
+    "namespace": {"description": "Oxen user or org that stores and pays"},
+    "repo": {"description": "Oxen repo for this project's assets"},
+    "run_dir": {"description": "folder for this run, e.g. runs/2026-11-03-batch"},
+    "manifest": {"description": "run manifest with a 'caption' column"},
+    "rules": {"description": "the brand, tone or safety rules the screening model applies"},
+    "judge_model_id": {"description": "uuid of a vision or chat model"},
+    "previous_branch": {"default": "main"},
+    "this_branch": {"description": "branch of this run"}
+  },
+  "steps": [
+    {
+      "id": "note",
+      "phase": "Verify",
+      "type": "note",
+      "text": "A person (or your own source of truth) gives the verdict of record. The Oxen evaluation below is a cheaper second screen for tone, brand and rule violations; it flags rows for a person and never overrules them."
+    },
+    {
+      "id": "approve_eval",
+      "phase": "Dispose",
+      "type": "approval",
+      "message": "Run the screening model over every row of {{inputs.manifest}}?"
+    },
+    {
+      "id": "screen",
+      "phase": "Verify",
+      "type": "oxen",
+      "tool": "oxen_run_evaluation",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "revision": "{{inputs.this_branch}}",
+        "path": "{{inputs.manifest}}",
+        "prompt": "Screen this asset caption against the rules below. Reply PASS or FAIL with one reason.\n\nRules: {{inputs.rules}}\n\nCaption: {caption}",
+        "model_id": "{{inputs.judge_model_id}}",
+        "target_column": "screen",
+        "target_branch": "{{inputs.this_branch}}"
+      }
+    },
+    {
+      "id": "diff",
+      "phase": "Verify",
+      "type": "oxen",
+      "tool": "oxen_compare_data_frames",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "path": "{{inputs.manifest}}",
+        "base": "{{inputs.previous_branch}}",
+        "head": "{{inputs.this_branch}}",
+        "keys": ["file"],
+        "compare": ["review", "screen"]
+      }
+    },
+    {
+      "id": "mergeable",
+      "phase": "Dispose",
+      "type": "oxen",
+      "tool": "oxen_merge",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "base": "main",
+        "head": "{{inputs.this_branch}}",
+        "check_only": true
+      }
+    },
+    {
+      "id": "approve_merge",
+      "phase": "Dispose",
+      "type": "approval",
+      "message": "Every row has a verdict and the evidence is filed. Merge {{inputs.this_branch}} into main?"
+    },
+    {
+      "id": "merge",
+      "phase": "Publish",
+      "type": "oxen",
+      "tool": "oxen_merge",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "base": "main",
+        "head": "{{inputs.this_branch}}",
+        "check_only": false
+      }
+    }
+  ]
+}

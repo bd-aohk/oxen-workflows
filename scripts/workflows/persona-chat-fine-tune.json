@@ -1,0 +1,88 @@
+{
+  "name": "Fine-tune a persona chat model with a fixed knowledge boundary",
+  "pattern": "P6",
+  "mission": "The persona and knowledge base for an interactive AI character that knows what it should and nothing more.",
+  "inputs": {
+    "namespace": {"description": "Oxen user or org that stores and pays"},
+    "repo": {"description": "Oxen repo for this project's assets"},
+    "run_dir": {"description": "folder for this run, e.g. runs/2026-11-03-persona"},
+    "persona_name": {"description": "who the persona is"},
+    "persona_description": {"description": "traits, speech habits, and the limits of what this persona knows"},
+    "dataset_path": {"description": "chat jsonl you built: system = the persona description; turns checked against your source; out-of-knowledge questions answered with 'I don't know'"},
+    "base_model": {"default": "Qwen/Qwen3-4B"},
+    "eval_path": {"description": "held-out question set (jsonl with a 'question' column)"},
+    "base_model_id": {"description": "uuid of the base model, for the comparison eval"}
+  },
+  "steps": [
+    {
+      "id": "confirm_persona",
+      "phase": "Ground",
+      "type": "external",
+      "action": "Confirm the persona description and its knowledge boundary with whoever owns the character. Save {\"approved\": true, \"version\": \"<id or date of the description>\"}.",
+      "args": {"persona_name": "{{inputs.persona_name}}", "persona_description": "{{inputs.persona_description}}"}
+    },
+    {
+      "id": "upload",
+      "phase": "Version",
+      "type": "note",
+      "text": "Commit the dataset with oxen_upload_files (persona/<name>/train.jsonl) and record the persona description version in its schema metadata."
+    },
+    {
+      "id": "create",
+      "phase": "Generate",
+      "type": "oxen",
+      "tool": "oxen_create_fine_tune",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "resource": "main/{{inputs.dataset_path}}",
+        "base_model": "{{inputs.base_model}}",
+        "script_type": "text_chat_messages",
+        "training_params": {"messages_column": "messages", "epochs": 2}
+      }
+    },
+    {
+      "id": "approve_run",
+      "phase": "Dispose",
+      "type": "approval",
+      "message": "Start training the persona?"
+    },
+    {
+      "id": "run",
+      "phase": "Generate",
+      "type": "oxen",
+      "tool": "oxen_run_fine_tune",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "fine_tune_id": "{{steps.create.fine_tune.id}}"
+      }
+    },
+    {
+      "id": "approve_eval",
+      "phase": "Dispose",
+      "type": "approval",
+      "message": "Run the base model over the held-out questions? (Run the tuned model the same way once it is deployed, then compare.)"
+    },
+    {
+      "id": "eval_base",
+      "phase": "Verify",
+      "type": "oxen",
+      "tool": "oxen_run_evaluation",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "path": "{{inputs.eval_path}}",
+        "prompt": "{question}",
+        "model_id": "{{inputs.base_model_id}}",
+        "target_column": "base_answer"
+      }
+    },
+    {
+      "id": "verify_answers",
+      "phase": "Verify",
+      "type": "note",
+      "text": "Check every factual answer against your source, and count answers that reveal things the persona should not know. Leave the verdicts in a new column and commit."
+    }
+  ]
+}

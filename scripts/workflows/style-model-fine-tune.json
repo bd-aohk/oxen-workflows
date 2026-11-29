@@ -1,0 +1,103 @@
+{
+  "name": "Fine-tune a house-style image model on approved references",
+  "pattern": "P6",
+  "mission": "Produce images in one consistent look, at scale, from a model trained on approved references.",
+  "inputs": {
+    "namespace": {"description": "Oxen user or org that stores and pays"},
+    "repo": {"description": "Oxen repo for this project's assets"},
+    "run_dir": {"description": "folder for this run, e.g. runs/2026-11-03-style-tune"},
+    "dataset_path": {"description": "committed parquet/csv/jsonl with image + caption columns, only rows whose review is approved"},
+    "base_model": {"default": "black-forest-labs/FLUX.2-dev"},
+    "training_params": {
+      "default": {
+        "image_column": "file",
+        "caption_column": "caption",
+        "steps": 2000,
+        "sample_every": 200,
+        "samples": [{"prompt": "<a sample caption in your style>"}]
+      }
+    },
+    "checkpoint_step": {"default": 2000}
+  },
+  "steps": [
+    {
+      "id": "row_count",
+      "phase": "Ground",
+      "type": "oxen",
+      "tool": "oxen_query_data_frame",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "path": "{{inputs.dataset_path}}",
+        "sql": "SELECT COUNT(*) AS n FROM df"
+      }
+    },
+    {
+      "id": "create",
+      "phase": "Generate",
+      "type": "oxen",
+      "tool": "oxen_create_fine_tune",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "resource": "main/{{inputs.dataset_path}}",
+        "base_model": "{{inputs.base_model}}",
+        "script_type": "image_generation",
+        "training_params": "{{inputs.training_params}}"
+      }
+    },
+    {
+      "id": "approve_run",
+      "phase": "Dispose",
+      "type": "approval",
+      "message": "Start training on {{inputs.base_model}}? Billed for GPU time while it runs."
+    },
+    {
+      "id": "run",
+      "phase": "Generate",
+      "type": "oxen",
+      "tool": "oxen_run_fine_tune",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "fine_tune_id": "{{steps.create.fine_tune.id}}"
+      }
+    },
+    {
+      "id": "status",
+      "phase": "Verify",
+      "type": "oxen",
+      "tool": "oxen_fine_tune_status",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "fine_tune_id": "{{steps.create.fine_tune.id}}"
+      }
+    },
+    {
+      "id": "pick",
+      "phase": "Verify",
+      "type": "note",
+      "text": "Read sample_outputs per checkpoint. A person picks a step; stop the job early if samples are already right."
+    },
+    {
+      "id": "approve_deploy",
+      "phase": "Dispose",
+      "type": "approval",
+      "message": "Deploy checkpoint {{inputs.checkpoint_step}}? It bills while awake; sleep it after the batch."
+    },
+    {
+      "id": "deploy",
+      "phase": "Generate",
+      "type": "oxen",
+      "tool": "oxen_deploy_checkpoint",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "fine_tune_id": "{{steps.create.fine_tune.id}}",
+        "step": "{{inputs.checkpoint_step}}",
+        "deployment_type": "normal"
+      }
+    }
+  ]
+}

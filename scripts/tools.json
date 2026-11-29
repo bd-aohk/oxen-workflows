@@ -1,0 +1,886 @@
+[
+  {
+    "name": "oxen_find_models",
+    "description": "Search Oxen's model catalog (about 230 hosted models plus your fine-tunes). Use before any generation to pick a model id by task: text-to-image, image edit, text/image/reference-to-video, video edit, upscale, TTS, music, sound effects, chat or vision.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Free-text search, e.g. 'reference-to-video' or 'seedance'"
+        },
+        "developer_name": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "description": "Catalog action filter, as the hub names it"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_get_model",
+    "description": "Read one model: its endpoint (which route to call), input/output capabilities, request_schema (the exact parameters it takes) and pricing. Read it before writing a generation request; parameter names differ by model (input_image vs input_images, integer vs string duration).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "model_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "model_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_check_request",
+    "description": "Validate a generation request body against the model's request_schema and return its pricing, without sending it. The async queue only validates at run time, so run this first.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "model_id": {
+          "type": "string"
+        },
+        "body": {
+          "type": "object",
+          "description": "The parameters you plan to send (prompt, duration, input_image...)"
+        }
+      },
+      "required": [
+        "model_id",
+        "body"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_chat",
+    "description": "OpenAI-compatible chat completion on Oxen (text, vision via image_url/video_url/audio_url/file parts, tools, JSON mode). Use for drafting prompts, shot lists, copy and structured data, for captioning references, and for calling a fine-tuned 'oxen:' model. Spends Oxen credits: run it only after the person has approved this call.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "OpenAI-format messages"
+        },
+        "max_tokens": {
+          "type": "integer"
+        },
+        "temperature": {
+          "type": "number"
+        },
+        "response_format": {
+          "type": "object",
+          "description": "e.g. {\"type\": \"json_object\"}"
+        }
+      },
+      "required": [
+        "model",
+        "messages"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_generate",
+    "description": "Generate images, video or audio through Oxen's async queue and, by default, wait for the result. Outputs are written straight into the Oxen repo you name (target_namespace/target_repo/target_directory), so they are versioned from the start. Chain steps by passing an output URL into the next call's input_image/input_video. Result URLs expire after an hour; keep the generation_id. Spends Oxen credits: run it only after the person has approved this call.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object",
+          "description": "Model-specific fields from request_schema: aspect_ratio, duration, seed, input_image(s), input_video(s), input_audios, multi_prompt, generate_audio, resolution, voice, output_format..."
+        },
+        "num_generations": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "default": 1
+        },
+        "target_namespace": {
+          "type": "string",
+          "description": "Who stores and pays (user or org)"
+        },
+        "target_repo": {
+          "type": "string",
+          "description": "Repo to write outputs into (default 'playground')"
+        },
+        "target_directory": {
+          "type": "string",
+          "description": "Folder in that repo, e.g. runs/2026-11-03-hero-images"
+        },
+        "workbench_session_id": {
+          "type": "string"
+        },
+        "wait": {
+          "type": "boolean",
+          "default": true,
+          "description": "Poll until every generation is terminal"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_generation_status",
+    "description": "Status of one queued generation (queued, processing, succeeded, failed, cancelled), with fresh output URLs or the error, its source and whether it is retryable.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "generation_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "generation_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_cancel_generation",
+    "description": "Cancel a queued or processing generation.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "generation_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "generation_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_create_repo",
+    "description": "Create an Oxen repo for a project's generated assets (private by default, with a README so workspaces have a branch to start from). Returns status 'exists' if it is already there.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "description": {
+          "type": "string"
+        },
+        "is_public": {
+          "type": "boolean",
+          "default": false
+        },
+        "readme": {
+          "type": "string",
+          "default": "# Generated assets\n"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_create_branch",
+    "description": "Create a branch for one experiment, prompt variant or model run (idempotent). Merge the winner later with oxen_merge.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "new_name": {
+          "type": "string"
+        },
+        "from_name": {
+          "type": "string",
+          "description": "Branch name (no '/')",
+          "default": "main"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "new_name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_upload_files",
+    "description": "Upload local files to a branch and commit them in one call (prompts, 3D proxies, exports, briefs, evidence files).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "branch": {
+          "type": "string",
+          "description": "Branch name (no '/')",
+          "default": "main"
+        },
+        "dst_dir": {
+          "type": "string"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "paths",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_stage_and_commit",
+    "description": "Stage many local files in a workspace and commit them as one commit; optionally mark a manifest column to render as images on the hub. Use for batches.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "branch": {
+          "type": "string",
+          "description": "Branch name (no '/')",
+          "default": "main"
+        },
+        "dst_dir": {
+          "type": "string"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "message": {
+          "type": "string"
+        },
+        "render": {
+          "type": "object",
+          "description": "{\"path\": \"runs/x/manifest.csv\", \"column\": \"file\", \"func\": \"image\"}"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "dst_dir",
+        "paths",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_import_url",
+    "description": "Have Oxen download a URL (for example a generation's output) into the repo and commit it.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "branch": {
+          "type": "string",
+          "description": "Branch name (no '/')",
+          "default": "main"
+        },
+        "dst_dir": {
+          "type": "string"
+        },
+        "download_url": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "dst_dir",
+        "download_url"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_append_manifest",
+    "description": "Append provenance rows to a JSONL manifest and commit: one row per generated asset with its prompt, model, params, seed, generation_id, file path, the source facts it rests on, check results, labeled extensions and review status.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "branch": {
+          "type": "string",
+          "description": "Branch name (no '/')",
+          "default": "main"
+        },
+        "path": {
+          "type": "string",
+          "description": "e.g. runs/2026-11-03-hero/manifest.jsonl"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "path",
+        "rows",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_list_dir",
+    "description": "List files in a repo folder at a branch or commit.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "revision": {
+          "type": "string",
+          "description": "Branch name (no '/')",
+          "default": "main"
+        },
+        "path": {
+          "type": "string",
+          "default": ""
+        },
+        "page": {
+          "type": "integer"
+        },
+        "page_size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_query_data_frame",
+    "description": "Read or query a committed CSV/JSONL/Parquet file server-side: paginate, filter, or run SQL where the table is called df (e.g. SELECT * FROM df WHERE review = 'pending').",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "revision": {
+          "type": "string",
+          "description": "Branch name (no '/')",
+          "default": "main"
+        },
+        "path": {
+          "type": "string"
+        },
+        "sql": {
+          "type": "string"
+        },
+        "page": {
+          "type": "integer"
+        },
+        "page_size": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_compare",
+    "description": "What changed between two revisions: the changed files with counts, or one file's diff when path is given.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "base": {
+          "type": "string"
+        },
+        "head": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "base",
+        "head"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_compare_data_frames",
+    "description": "Row-level diff of a data frame between two revisions, matched on key columns: compare two runs' outputs or scores.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "path": {
+          "type": "string"
+        },
+        "base": {
+          "type": "string"
+        },
+        "head": {
+          "type": "string"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "compare": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "path",
+        "base",
+        "head",
+        "keys",
+        "compare"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_merge",
+    "description": "Check whether head merges cleanly into base, or merge it. Merging into a shared branch is the Dispose step: set check_only false only on the person's yes.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "base": {
+          "type": "string"
+        },
+        "head": {
+          "type": "string"
+        },
+        "check_only": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "base",
+        "head"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_create_fine_tune",
+    "description": "Create (not start) a fine-tune from a committed dataset. script_type and its columns: text_generation (question_column, answer_column), text_chat_messages (messages_column), image_generation (image_column, caption_column), image_editing (control_image_column, image_column, caption_column), multi_image_editing (control_image_columns, image_column, caption_column), image_to_text (image_columns, question_column, answer_column), image_to_video and text_to_video (caption_column plus video_column and/or image_column).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "resource": {
+          "type": "string",
+          "description": "<branch>/<path to parquet|csv|jsonl>"
+        },
+        "base_model": {
+          "type": "string"
+        },
+        "script_type": {
+          "type": "string",
+          "enum": [
+            "text_generation",
+            "text_chat_messages",
+            "image_generation",
+            "image_editing",
+            "multi_image_editing",
+            "image_to_text",
+            "image_to_video",
+            "text_to_video"
+          ]
+        },
+        "training_params": {
+          "type": "object",
+          "description": "Column mappings plus hyperparameters (steps, epochs, learning_rate, lora_rank, samples, sample_every...)"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "resource",
+        "base_model",
+        "script_type",
+        "training_params"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_run_fine_tune",
+    "description": "Start a created fine-tune. Billed for GPU time while it runs; stop it early when samples look right. Spends Oxen credits: run it only after the person has approved this call.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "fine_tune_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "fine_tune_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_fine_tune_status",
+    "description": "A fine-tune's status, current step, sample outputs, credits used and errors, with its checkpoints (loss per step, inference samples).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "fine_tune_id": {
+          "type": "string"
+        },
+        "include_checkpoints": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "fine_tune_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_stop_fine_tune",
+    "description": "Stop a running or queued fine-tune.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "fine_tune_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "fine_tune_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_deploy_checkpoint",
+    "description": "Deploy one checkpoint as a callable model (fast or normal). Ready in about 2 to 5 minutes; deployed models bill while awake. Spends Oxen credits: run it only after the person has approved this call.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "fine_tune_id": {
+          "type": "string"
+        },
+        "step": {
+          "type": "integer"
+        },
+        "deployment_type": {
+          "type": "string",
+          "enum": [
+            "fast",
+            "normal"
+          ],
+          "default": "normal"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "fine_tune_id",
+        "step"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_set_model_awake",
+    "description": "Wake (activate) or sleep (deactivate) a deployed custom model. Sleep it when a run ends so it stops billing. Spends Oxen credits: run it only after the person has approved this call.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "model_id": {
+          "type": "string"
+        },
+        "awake": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "model_id",
+        "awake"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_run_evaluation",
+    "description": "Run a model over every row (or a sample) of a repo dataset with a prompt template that fills {column} placeholders, writing outputs to target_column and committing the results. Use to caption or label training data, to score a fine-tune against the base model, or to have a judge model grade generated assets. Spends Oxen credits: run it only after the person has approved this call.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "revision": {
+          "type": "string",
+          "description": "Branch name (no '/')",
+          "default": "main"
+        },
+        "path": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "model_id": {
+          "type": "string",
+          "description": "The model's uuid, not its oxen: slug"
+        },
+        "target_column": {
+          "type": "string"
+        },
+        "input_type": {
+          "type": "string",
+          "default": "text"
+        },
+        "output_type": {
+          "type": "string",
+          "default": "text"
+        },
+        "is_sample": {
+          "type": "boolean"
+        },
+        "sample_count": {
+          "type": "integer"
+        },
+        "target_branch": {
+          "type": "string"
+        },
+        "target_path": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "path",
+        "prompt",
+        "model_id",
+        "target_column"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "oxen_evaluation_status",
+    "description": "Status and progress (processed/total) of an evaluation, and where its results were committed.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "description": "Oxen user or org that owns the repo"
+        },
+        "repo": {
+          "type": "string",
+          "description": "Repository name"
+        },
+        "evaluation_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "namespace",
+        "repo",
+        "evaluation_id"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

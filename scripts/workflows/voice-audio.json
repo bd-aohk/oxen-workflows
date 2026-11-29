@@ -1,0 +1,67 @@
+{
+  "name": "Voiced audio from a checked script",
+  "pattern": "P4",
+  "mission": "Voiced scenes, voiceover or audio episodes from a script that has been checked against its source.",
+  "inputs": {
+    "namespace": {"description": "Oxen user or org that stores and pays"},
+    "repo": {"description": "Oxen repo for this project's assets"},
+    "run_dir": {"description": "folder for this run, e.g. runs/2026-11-03-episode-1"},
+    "speaker": {"description": "who is speaking, e.g. 'narrator' or a character name"},
+    "voice_profile": {"description": "how the speaker talks and what they know; the script is drafted from this"},
+    "script": {"description": "the lines to voice"},
+    "model": {"default": "elevenlabs-eleven-v4-dialogue"},
+    "params": {"default": {"output_format": "mp3"}}
+  },
+  "steps": [
+    {
+      "id": "check_script",
+      "phase": "Verify",
+      "type": "external",
+      "action": "Read the script against the voice profile and your source material: nothing the speaker could not know, no wrong names or facts. Save {\"verdict\": \"agrees\" | \"contradicts\" | \"unclear\", \"notes\": \"...\"}.",
+      "args": {"voice_profile": "{{inputs.voice_profile}}", "script": "{{inputs.script}}"}
+    },
+    {
+      "id": "approve_generate",
+      "phase": "Dispose",
+      "type": "approval",
+      "message": "Voice this script with {{inputs.model}}?"
+    },
+    {
+      "id": "generate",
+      "phase": "Generate",
+      "type": "oxen",
+      "tool": "oxen_generate",
+      "args": {
+        "model": "{{inputs.model}}",
+        "prompt": "{{inputs.script}}",
+        "params": "{{inputs.params}}",
+        "target_namespace": "{{inputs.namespace}}",
+        "target_repo": "{{inputs.repo}}",
+        "target_directory": "{{inputs.run_dir}}"
+      }
+    },
+    {
+      "id": "manifest",
+      "phase": "Version",
+      "type": "oxen",
+      "tool": "oxen_append_manifest",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "path": "{{inputs.run_dir}}/manifest.jsonl",
+        "message": "Log audio",
+        "rows": [
+          {
+            "speaker": "{{inputs.speaker}}",
+            "model": "{{inputs.model}}",
+            "script": "{{inputs.script}}",
+            "outputs": "{{steps.generate.urls}}",
+            "voice_profile": "{{inputs.voice_profile}}",
+            "script_check": "{{external.check_script}}",
+            "review": "pending"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+# Secrets: the Oxen key lives in your environment, never in the repo
+.env
+.env.*
+*.key
+
+# Per-run files: inputs, external check results and run logs often hold
+# private briefs or client material. Keep them out of the public repo.
+inputs*.json
+external*.json
+checks*.json
+run-*.json
+runs/
+out/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Packaged skill (build it from this folder; don't commit it)
+*.skill
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

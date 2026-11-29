@@ -1,0 +1,89 @@
+{
+  "name": "Reference images from a brief",
+  "pattern": "P1",
+  "mission": "Make reference images, such as hero shots and turnarounds, that match a written brief.",
+  "inputs": {
+    "namespace": {"description": "Oxen user or org that stores and pays"},
+    "repo": {"description": "Oxen repo for this project's assets"},
+    "run_dir": {"description": "folder for this run, e.g. runs/2026-11-03-hero-images"},
+    "subject": {"description": "what the images show, e.g. 'the lighthouse keeper'"},
+    "brief": {"description": "the facts the image must respect: appearance, palette, materials, style anchor sentence"},
+    "model": {"default": "nano-banana-2", "description": "a text-to-image model from oxen_find_models"},
+    "prompt": {"description": "the prompt drafted from the brief; every invented detail is labeled in the manifest"},
+    "extensions": {"default": [], "description": "details the prompt adds that the brief does not give"},
+    "params": {"default": {"aspect_ratio": "1:1"}},
+    "num_generations": {"default": 4}
+  },
+  "steps": [
+    {
+      "id": "check_prompt",
+      "phase": "Verify",
+      "type": "external",
+      "action": "Compare the prompt to the brief (your checklist, style guide or a reviewer). Save {\"verdict\": \"agrees\" | \"contradicts\" | \"unclear\", \"notes\": \"...\"}. Any 'contradicts' stops the run.",
+      "args": {"brief": "{{inputs.brief}}", "prompt": "{{inputs.prompt}}"}
+    },
+    {
+      "id": "check_request",
+      "phase": "Generate",
+      "type": "oxen",
+      "tool": "oxen_check_request",
+      "args": {
+        "model_id": "{{inputs.model}}",
+        "body": {"prompt": "{{inputs.prompt}}", "num_generations": "{{inputs.num_generations}}"}
+      }
+    },
+    {
+      "id": "approve_generate",
+      "phase": "Dispose",
+      "type": "approval",
+      "message": "Generate {{inputs.num_generations}} images with {{inputs.model}} into {{inputs.namespace}}/{{inputs.repo}}/{{inputs.run_dir}}? Pricing: see check_request."
+    },
+    {
+      "id": "generate",
+      "phase": "Generate",
+      "type": "oxen",
+      "tool": "oxen_generate",
+      "args": {
+        "model": "{{inputs.model}}",
+        "prompt": "{{inputs.prompt}}",
+        "params": "{{inputs.params}}",
+        "num_generations": "{{inputs.num_generations}}",
+        "target_namespace": "{{inputs.namespace}}",
+        "target_repo": "{{inputs.repo}}",
+        "target_directory": "{{inputs.run_dir}}"
+      }
+    },
+    {
+      "id": "manifest",
+      "phase": "Version",
+      "type": "oxen",
+      "tool": "oxen_append_manifest",
+      "args": {
+        "namespace": "{{inputs.namespace}}",
+        "repo": "{{inputs.repo}}",
+        "branch": "main",
+        "path": "{{inputs.run_dir}}/manifest.jsonl",
+        "message": "Log reference run",
+        "rows": [
+          {
+            "subject": "{{inputs.subject}}",
+            "model": "{{inputs.model}}",
+            "prompt": "{{inputs.prompt}}",
+            "params": "{{inputs.params}}",
+            "outputs": "{{steps.generate.urls}}",
+            "source_facts": "{{inputs.brief}}",
+            "extensions": "{{inputs.extensions}}",
+            "prompt_check": "{{external.check_prompt}}",
+            "review": "pending"
+          }
+        ]
+      }
+    },
+    {
+      "id": "review",
+      "phase": "Dispose",
+      "type": "note",
+      "text": "Show the outputs to whoever signs off. Optionally run a reverse image search for lookalikes. Record picks by appending a new manifest row with review set to approved or rejected."
+    }
+  ]
+}
